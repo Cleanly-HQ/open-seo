@@ -50,6 +50,14 @@ Copy the template and fill in the required values:
 cp .env.selfhost.example .env.selfhost
 ```
 
+To serve OpenSEO from a hostname in the same Cloudflare account, set a bare
+hostname (no scheme or path). The deploy manages the Worker custom domain and
+protects that hostname with the generated Access application:
+
+```env
+CUSTOM_DOMAIN=seo.example.com
+```
+
 ## 4) Deploy
 
 ```bash
@@ -62,7 +70,8 @@ To manage the Access application yourself instead, set `TEAM_DOMAIN` (`https://y
 
 ## 5) Validate setup
 
-1. Open the Worker URL printed at the end of the deploy.
+1. Open the URL printed at the end of the deploy. When `CUSTOM_DOMAIN` is set,
+   this is the custom HTTPS URL; otherwise it is the Worker URL.
 2. Sign in with Cloudflare Access.
 3. OpenSEO should load after login.
 
