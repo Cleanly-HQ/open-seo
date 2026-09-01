@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { accessIdentitySelection } from "../alchemy.access";
+import {
+  accessIdentitySelection,
+  shouldProvisionOneTimePin,
+} from "../alchemy.access";
 
 describe("accessIdentitySelection", () => {
   it("leaves Cloudflare's account defaults intact when no provider is managed", () => {
@@ -15,5 +18,15 @@ describe("accessIdentitySelection", () => {
       allowedIdps: ["otp-provider-id"],
       autoRedirectToIdentity: true,
     });
+  });
+});
+
+describe("shouldProvisionOneTimePin", () => {
+  it("provisions email OTP by default", () => {
+    expect(shouldProvisionOneTimePin("")).toBe(true);
+  });
+
+  it("reuses account identity providers when explicitly requested", () => {
+    expect(shouldProvisionOneTimePin(" 1 ")).toBe(false);
   });
 });

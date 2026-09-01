@@ -64,6 +64,10 @@ export const accessIdentitySelection = (identityProviderId?: Input<string>) => (
   autoRedirectToIdentity: identityProviderId ? true : undefined,
 });
 
+/** Whether this stack should own the account's singleton email OTP provider. */
+export const shouldProvisionOneTimePin = (reuseAccountIdps: string) =>
+  reuseAccountIdps.trim() !== "1";
+
 /** The gate itself: an email allow-policy on a self-hosted Access application. */
 export const emailAccessGate = (options: {
   policyId: string;
