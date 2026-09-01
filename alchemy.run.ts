@@ -13,8 +13,13 @@ import {
   HOSTED_PROD_STAGE,
   readWorkersSubdomain,
   requireAllowedEmails,
+  shouldProvisionOneTimePin,
   workerName,
 } from "./alchemy.access.ts";
+import {
+  resolveAccessHostname,
+  resolveSelfHostDomain,
+} from "./alchemy.custom-domain.ts";
 
 // Preview hostnames are `open-seo-<stage>.<WORKERS_SUBDOMAIN>` — the naming
 // lives in alchemy.access.ts, shared with the Access wildcard the security
@@ -172,6 +177,7 @@ const resolveSelfHostAccess = (
   stage: string,
   provision: boolean,
   workersSubdomain: string,
+  customDomain?: string,
 ) =>
   Effect.gen(function* () {
     let teamDomain = yield* optionalVar("TEAM_DOMAIN");
@@ -241,13 +247,39 @@ const resolveSelfHostAccess = (
       const allowedEmails = yield* requireAllowedEmails(
         "Set ACCESS_ALLOWED_EMAILS to the comma-separated emails allowed through Cloudflare Access — or set TEAM_DOMAIN and POLICY_AUD to manage the Access application yourself.",
       );
+      const reuseAccountIdps = yield* optionalVar(
+        "ACCESS_REUSE_ACCOUNT_IDPS",
+      );
+      // New Zero Trust organizations default to Cloudflare's account-member
+      // identity provider. Provision an explicit email OTP provider instead:
+      // it works for the configured allowlist without requiring every user to
+      // be a Cloudflare account member, and remains locked to the policy below.
+      // Accounts with an existing IdP can opt out because Cloudflare permits
+      // only one one-time-PIN provider per account.
+      let identityProviderId: Alchemy.Input<string> | undefined;
+      if (shouldProvisionOneTimePin(reuseAccountIdps)) {
+        const oneTimePin = yield* Cloudflare.Access.IdentityProvider(
+          "SelfHostOneTimePin",
+          {
+            name: `open-seo ${stage} one-time PIN`,
+            type: "onetimepin",
+            config: {},
+          },
+        );
+        identityProviderId = oneTimePin.identityProviderId;
+      }
       const application = yield* emailAccessGate({
         policyId: "SelfHostAllowUsers",
         applicationId: "SelfHostAccess",
         policyName: `open-seo ${stage} self-host users`,
         applicationName: `open-seo ${stage}`,
-        domain: `${workerName(stage)}.${subdomain}`,
+        domain: resolveAccessHostname({
+          customDomain,
+          stageWorkerName: workerName(stage),
+          workersSubdomain: subdomain,
+        }),
         emails: allowedEmails,
+        identityProviderId,
       });
       policyAud = application.aud;
     }
@@ -308,6 +340,10 @@ export default Alchemy.Stack(
     );
     const databaseProvider = yield* optionalVar("DATABASE_PROVIDER");
     const workersSubdomain = yield* readWorkersSubdomain({ required: false });
+    const customDomain = resolveSelfHostDomain(
+      stage,
+      yield* optionalVar("CUSTOM_DOMAIN"),
+    );
 
     // Auth needs an absolute BETTER_AUTH_URL. Prod sets it explicitly;
     // previews always derive it from the deterministic worker name — a wrong
@@ -349,12 +385,17 @@ export default Alchemy.Stack(
       stage,
       authMode === "cloudflare_access" && !prod,
       workersSubdomain,
+      customDomain,
     );
 
     const app = yield* Cloudflare.Worker("open-seo", {
       name: workerName(stage),
       // Prod serves the real domains; the zone is inferred from the hostname.
-      domain: prod ? ["app.openseo.so", "www.app.openseo.so"] : undefined,
+      domain: prod
+        ? ["app.openseo.so", "www.app.openseo.so"]
+        : customDomain
+          ? [customDomain]
+          : undefined,
       // Prebuilt worker from `vite build` (@cloudflare/vite-plugin). The entry
       // exports the DO + WorkflowEntrypoint classes (re-exported by
       // src/server.ts), which `bundle: false` requires. Sibling chunks under
@@ -433,6 +474,8 @@ export default Alchemy.Stack(
       Alchemy.RemovalPolicy.retain(prod),
     );
 
-    return { url: app.url.as<string>() };
+    return {
+      url: customDomain ? `https://${customDomain}` : app.url.as<string>(),
+    };
   }),
 );

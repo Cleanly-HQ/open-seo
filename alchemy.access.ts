@@ -9,6 +9,7 @@
 // workflow's Access verify step).
 
 import * as Cloudflare from "alchemy/Cloudflare";
+import type { Input } from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 
@@ -57,6 +58,16 @@ export const requireAllowedEmails = (remedy: string) =>
     return emails;
   });
 
+/** Restricts an Access application to one explicitly managed login method. */
+export const accessIdentitySelection = (identityProviderId?: Input<string>) => ({
+  allowedIdps: identityProviderId ? [identityProviderId] : undefined,
+  autoRedirectToIdentity: identityProviderId ? true : undefined,
+});
+
+/** Whether this stack should own the account's singleton email OTP provider. */
+export const shouldProvisionOneTimePin = (reuseAccountIdps: string) =>
+  reuseAccountIdps.trim() !== "1";
+
 /** The gate itself: an email allow-policy on a self-hosted Access application. */
 export const emailAccessGate = (options: {
   policyId: string;
@@ -65,6 +76,7 @@ export const emailAccessGate = (options: {
   applicationName: string;
   domain: string;
   emails: string[];
+  identityProviderId?: Input<string>;
 }) =>
   Effect.gen(function* () {
     const allow = yield* Cloudflare.Access.Policy(options.policyId, {
@@ -77,5 +89,6 @@ export const emailAccessGate = (options: {
       name: options.applicationName,
       domain: options.domain,
       policies: [allow.policyId],
+      ...accessIdentitySelection(options.identityProviderId),
     });
   });

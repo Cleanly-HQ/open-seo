@@ -50,6 +50,14 @@ Copy the template and fill in the required values:
 cp .env.selfhost.example .env.selfhost
 ```
 
+To serve OpenSEO from a hostname in the same Cloudflare account, set a bare
+hostname (no scheme or path). The deploy manages the Worker custom domain and
+protects that hostname with the generated Access application:
+
+```env
+CUSTOM_DOMAIN=seo.example.com
+```
+
 ## 4) Deploy
 
 ```bash
@@ -58,11 +66,18 @@ pnpm deploy:selfhost --yes
 
 This provisions the D1 database, KV namespaces, and R2 bucket, applies the database migrations, deploys the Worker, and creates the Cloudflare Access application protecting it (allowing exactly `ACCESS_ALLOWED_EMAILS`). If the account has no Zero Trust team yet, one is created for you, named after your workers.dev subdomain.
 
+If the Cloudflare account already has a working identity provider and you are
+deploying another isolated stage, set `ACCESS_REUSE_ACCOUNT_IDPS=1` for that
+deployment. OpenSEO will create a separate Access application and email policy
+without trying to create Cloudflare's account-wide singleton one-time-PIN
+provider again.
+
 To manage the Access application yourself instead, set `TEAM_DOMAIN` (`https://your-team.cloudflareaccess.com`) and `POLICY_AUD` (the application's audience tag) in `.env.selfhost` — the deploy then provisions no Access resources.
 
 ## 5) Validate setup
 
-1. Open the Worker URL printed at the end of the deploy.
+1. Open the URL printed at the end of the deploy. When `CUSTOM_DOMAIN` is set,
+   this is the custom HTTPS URL; otherwise it is the Worker URL.
 2. Sign in with Cloudflare Access.
 3. OpenSEO should load after login.
 
