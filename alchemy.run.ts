@@ -246,6 +246,18 @@ const resolveSelfHostAccess = (
       const allowedEmails = yield* requireAllowedEmails(
         "Set ACCESS_ALLOWED_EMAILS to the comma-separated emails allowed through Cloudflare Access — or set TEAM_DOMAIN and POLICY_AUD to manage the Access application yourself.",
       );
+      // New Zero Trust organizations default to Cloudflare's account-member
+      // identity provider. Provision an explicit email OTP provider instead:
+      // it works for the configured allowlist without requiring every user to
+      // be a Cloudflare account member, and remains locked to the policy below.
+      const oneTimePin = yield* Cloudflare.Access.IdentityProvider(
+        "SelfHostOneTimePin",
+        {
+          name: `open-seo ${stage} one-time PIN`,
+          type: "onetimepin",
+          config: {},
+        },
+      );
       const application = yield* emailAccessGate({
         policyId: "SelfHostAllowUsers",
         applicationId: "SelfHostAccess",
@@ -257,6 +269,7 @@ const resolveSelfHostAccess = (
           workersSubdomain: subdomain,
         }),
         emails: allowedEmails,
+        identityProviderId: oneTimePin.identityProviderId,
       });
       policyAud = application.aud;
     }
